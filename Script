@@ -1,0 +1,95 @@
+! =====================================================
+!  VPN SITE-TO-SITE BASADA EN POLITICAS - IKEv1
+! =====================================================
+
+! ---------- R1 ----------
+hostname R1
+!
+interface Ethernet0/0
+ ip address 100.1.1.1 255.255.255.252
+ no shutdown
+!
+interface Ethernet0/1
+ ip address 6.6.1.1 255.255.255.0
+ no shutdown
+!
+ip route 0.0.0.0 0.0.0.0 100.1.1.2
+!
+! --- Fase 1 (ISAKMP) ---
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha
+ authentication pre-share
+ group 14
+ lifetime 86400
+crypto isakmp key Cisco123 address 100.2.2.2
+!
+! --- Fase 2 (IPSec) ---
+crypto ipsec transform-set TSET esp-aes 256 esp-sha-hmac
+ mode tunnel
+!
+! --- Trafico interesante ---
+ip access-list extended ACL-VPN
+ permit ip 6.6.1.0 0.0.0.255 6.6.2.0 0.0.0.255
+!
+! --- Crypto map ---
+crypto map CMAP 10 ipsec-isakmp
+ set peer 100.2.2.2
+ set transform-set TSET
+ match address ACL-VPN
+!
+interface Ethernet0/0
+ crypto map CMAP
+!
+
+! ---------- ISP ----------
+hostname ISP
+!
+interface Ethernet0/0
+ ip address 100.1.1.2 255.255.255.252
+ no shutdown
+!
+interface Ethernet0/1
+ ip address 100.2.2.1 255.255.255.252
+ no shutdown
+!
+
+! ---------- R2 ----------
+hostname R2
+!
+interface Ethernet0/0
+ ip address 100.2.2.2 255.255.255.252
+ no shutdown
+!
+interface Ethernet0/1
+ ip address 6.6.2.1 255.255.255.0
+ no shutdown
+!
+ip route 0.0.0.0 0.0.0.0 100.2.2.1
+!
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha
+ authentication pre-share
+ group 14
+ lifetime 86400
+crypto isakmp key Cisco123 address 100.1.1.1
+!
+crypto ipsec transform-set TSET esp-aes 256 esp-sha-hmac
+ mode tunnel
+!
+ip access-list extended ACL-VPN
+ permit ip 6.6.2.0 0.0.0.255 6.6.1.0 0.0.0.255
+!
+crypto map CMAP 10 ipsec-isakmp
+ set peer 100.1.1.1
+ set transform-set TSET
+ match address ACL-VPN
+!
+interface Ethernet0/0
+ crypto map CMAP
+!
+
+! ---------- PCs (VPCS) ----------
+! PC-1>  ip 6.6.1.10 255.255.255.0 6.6.1.1
+! PC-2>  ip 6.6.2.10 255.255.255.0 6.6.2.1
